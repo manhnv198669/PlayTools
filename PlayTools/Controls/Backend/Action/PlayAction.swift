@@ -122,19 +122,23 @@ class ContinuousJoystickAction: Action {
     }
 
     func update(_ point: CGPoint) {
-        let dis = (center.x - point.x).magnitude + (center.y - point.y).magnitude
-        if dis < 16 {
-            if begun {
-                begun = false
-                Toucher.touchcam(point: point, phase: UITouch.Phase.ended, tid: &id,
-                                 actionName: "ControllerJoystick", keyName: key)
-            }
-        } else if !begun {
+        apply(point, active: JoystickTouchLogic.isMouseActive(center: center, point: point))
+    }
+
+    private func apply(_ point: CGPoint, active: Bool) {
+        switch JoystickTouchLogic.transition(active: active, begun: begun) {
+        case .end:
+            begun = false
+            Toucher.touchcam(point: point, phase: UITouch.Phase.ended, tid: &id,
+                             actionName: "ControllerJoystick", keyName: key)
+        case .begin:
             begun = true
             beginTouch(point)
-        } else {
+        case .move:
             Toucher.touchcam(point: point, phase: UITouch.Phase.moved, tid: &id,
                              actionName: "ControllerJoystick", keyName: key)
+        case .none:
+            break
         }
     }
 
@@ -158,7 +162,9 @@ class ContinuousJoystickAction: Action {
     func thumbstickUpdate(_ deltaX: CGFloat, _ deltaY: CGFloat) {
         let pos = CGPoint(x: center.x + deltaX * sensitivity,
                           y: center.y - deltaY * sensitivity)
-        self.update(pos)
+        // Gate on stick travel, not on-screen pixels: the pixel gate scaled with joystick
+        // size and swallowed ~half of the stick travel on small keymap joysticks.
+        apply(pos, active: JoystickTouchLogic.isStickActive(deltaX: deltaX, deltaY: deltaY))
     }
 
     func mouseUpdate(_ deltaX: CGFloat, _ deltaY: CGFloat) {
